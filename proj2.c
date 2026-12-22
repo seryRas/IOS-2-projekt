@@ -51,8 +51,7 @@ FILE *out = NULL;
 Semaphores semList;
 
 /**
- * @brief Function that checks if semaphores, shared memory and file exists and closes them.
- * 
+ * @brief Closes and unlinks semaphores, unmaps shared memory, and closes the output file.
  */
 void cleanup(){
     if(semList.loadingO[0] != NULL){
@@ -125,10 +124,10 @@ void numberCheck(char *lastChar, long number, long max, long min){
 
 /**
  * @brief Function that simulates the behavior of the OAuto.
- * 
+ *
  * @param id ID of the OAuto.
  * @param maxTravelTime Maximum time of arrival.
- * @param port Port where the O Auto arrives.
+ * @param port Port where the OAuto arrives.
  */
 void oAutoF(int id, int maxTravelTime, int port){
     usleep(rand() % (maxTravelTime + 1)); // Time traveling to port
@@ -140,7 +139,7 @@ void oAutoF(int id, int maxTravelTime, int port){
 
     sem_wait(semList.loadingO[port]);
     sem_wait(semList.mutex);
-    fprintf(out, "%d: O %d: boarding\n", ++shmem->actionCounter, id);   //After getting signal from ferry to board it boards
+    fprintf(out, "%d: O %d: boarding\n", ++shmem->actionCounter, id);   // After getting signal from ferry to board it boards
     int newPort = (port + 1) % 2;
     sem_post(semList.mutex);
     sem_post(semList.loaded);
@@ -158,11 +157,11 @@ void oAutoF(int id, int maxTravelTime, int port){
 }
 
 /**
- * @brief Function that simulates the behavior of the OAuto.
- * 
- * @param id id of the NAuto.
- * @param maxTravelTime maximum amount of time it takes to arrive to the port.
- * @param port port where the NAuto starts at.
+ * @brief Function that simulates the behavior of the NAuto.
+ *
+ * @param id ID of the NAuto.
+ * @param maxTravelTime Maximum amount of time it takes to arrive at the port.
+ * @param port Port where the NAuto starts.
  */
 void nAutoF(int id, int maxTravelTime, int port){
     usleep(rand() % (maxTravelTime + 1));
@@ -214,7 +213,7 @@ int main(int argc, char *argv[]){
     numberCheck(lastChar, maxTimeFerry, MAXTIMEFERRY, MINTIMEFERRY);
 
 
-    // open the output file
+    // Open the output file
     out = fopen("proj2.out", "w");
     if(out == NULL){
         fprintf(stderr, "Failed to open file\n");
@@ -223,7 +222,7 @@ int main(int argc, char *argv[]){
     setbuf(out, NULL);
 
 
-    //allocate shared memory
+    // Allocate shared memory
     shmem = mmap(NULL, sizeof(SharedMemory), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
     if(shmem == MAP_FAILED){
         fprintf(stderr, "Shared memory allocation failied\n");
@@ -237,7 +236,7 @@ int main(int argc, char *argv[]){
     shmem->oAutoToMove = oAuta;
 
 
-    //setup semaphores
+    // Set up semaphores
     sem_unlink("/loadingO0");
     semList.loadingO[0] = sem_open("/loadingO0", O_CREAT | O_EXCL, 0666, 0);
     if(semList.loadingO[0] == SEM_FAILED){
@@ -299,7 +298,7 @@ int main(int argc, char *argv[]){
     }
 
 
-    // start the ferry process
+    // Start the ferry process
     pid_t ferryFork = fork();
     if(ferryFork < 0){
         fprintf(stderr, "Failed to fork\n");
@@ -311,10 +310,9 @@ int main(int argc, char *argv[]){
         sem_wait(semList.mutex);
         fprintf(out, "%d: P: started\n", ++shmem->actionCounter);
         sem_post(semList.mutex);
-        usleep(rand() % (maxTimeFerry + 1)); //Travel to first port
+        usleep(rand() % (maxTimeFerry + 1)); // Travel to first port
         int port = 0;
-        //main loop of ferry
-        // ferry will run until all cars are moved
+        // Main loop of ferry: runs until all cars are moved
         while(1){
             sem_wait(semList.mutex);
             fprintf(out, "%d: P: arrived to %d\n", ++shmem->actionCounter, port);
@@ -324,18 +322,18 @@ int main(int argc, char *argv[]){
                 sem_wait(semList.unloaded);
             }
 
-            //after unloading ferry resets amount of loaded cars
+            // After unloading, ferry resets amount of loaded cars
             loaded = 0;
             sem_wait(semList.mutex);
             shmem->loadedN = 0;
             shmem->loadedO = 0; 
             sem_post(semList.mutex);
 
-            // ferry loading loop
+            // Ferry loading loop
             while(loaded < capacity){
 
-                if(shmem->nAutoAtPort[port] > 0 && (capacity - loaded) >= 3){ //loading of NAuto, sends signal to NAuto in same port to board
-                    sem_post(semList.loadingN[port]);                         //then changes amount of loaded cars and waits for signal that NAuto is loaded
+                if(shmem->nAutoAtPort[port] > 0 && (capacity - loaded) >= 3){ // Loading of NAuto: sends signal to NAuto in same port to board
+                    sem_post(semList.loadingN[port]);                         // then updates loaded count and waits for signal that NAuto is loaded
                     sem_wait(semList.mutex);
                     loaded += 3;
                     shmem->loadedN++;
@@ -344,7 +342,7 @@ int main(int argc, char *argv[]){
                     sem_wait(semList.loaded);
                 }
 
-                if(shmem->oAutoAtPort[port] > 0 && (capacity - loaded) > 0){ //loading of OAuto
+                if(shmem->oAutoAtPort[port] > 0 && (capacity - loaded) > 0){ // Loading of OAuto
                     sem_post(semList.loadingO[port]);                
                     sem_wait(semList.mutex);
                     loaded++;
@@ -354,7 +352,7 @@ int main(int argc, char *argv[]){
                     sem_wait(semList.loaded);
                 }
 
-                //ferry will leave if there are no cars waiting in port or there is not enough space for NAuto and OAuto isnt there
+                // Ferry leaves if no cars are waiting in port or there is not enough space for NAuto and no OAuto is waiting
                 if(shmem->oAutoAtPort[port] == 0 && (capacity - loaded) < 3){
                     break;
                 }
@@ -371,7 +369,7 @@ int main(int argc, char *argv[]){
 
             usleep(rand() % (maxTimeFerry + 1));
 
-            //If there are no cars left to be moved it finishes
+            // If there are no cars left to be moved, finish
             if((shmem->nAutoToMove <= 0) && (shmem->oAutoToMove <= 0)){
                 sem_wait(semList.mutex);
                 fprintf(out, "%d: P: finish\n", ++shmem->actionCounter);
@@ -385,9 +383,8 @@ int main(int argc, char *argv[]){
     }
 
 
-    //creation of NAuto forks
-    //forks are created in a loop and each fork is assigned to a port randomly
-    //and then nAutoF function is called
+    // Creation of NAuto forks:
+    // each fork is assigned to a port randomly and calls nAutoF
     int portN;
     for(int i = 1; i < (nAuta + 1); i++){
         pid_t nAutoFork = fork();
@@ -406,8 +403,7 @@ int main(int argc, char *argv[]){
         }
     }
 
-    //creation of OAuto forks
-    //same as NAuto
+    // Creation of OAuto forks (same as NAuto)
     int portO;
     for(int i = 1; i < (oAuta + 1); i++){
         pid_t oAutoFork = fork();
@@ -426,7 +422,7 @@ int main(int argc, char *argv[]){
     }
 
 
-    //wait for all forks to finish
+    // Wait for all vehicle forks to finish
     for(int i = 0; i < nAuta + oAuta; i++){
         wait(NULL);
     }

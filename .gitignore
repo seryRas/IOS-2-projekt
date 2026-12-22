@@ -1,0 +1,12 @@
+# Compiled binary and object files
+proj2
+*.o
+
+# Simulation output
+proj2.out
+
+# Editor and OS files
+.vscode/
+.idea/
+*.swp
+.DS_Store
